@@ -142,7 +142,12 @@ class Client:
                 time.sleep(0.12)
             else:raise ValueError("内核启动失败，请检查端口、权限和配置依赖。")
             if tun:
-                table=routes()
+                route_deadline=time.monotonic()+5
+                while True:
+                    table=routes()
+                    if len(table)==2 and all(r["interface"].lower()==DEVICE.lower() for r in table):break
+                    if time.monotonic()>=route_deadline:break
+                    time.sleep(.25)
                 if len(table)!=2 or any(row["interface"].lower()!=DEVICE.lower() for row in table):
                     raise ValueError("双栈路由未同时进入渡线，已撤回此次 TUN 启动。")
             if system:self.proxy.enable(port)

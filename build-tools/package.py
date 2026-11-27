@@ -11,7 +11,7 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 windows=os.name=="nt"
 notices=root/"build"/"notices";notices.mkdir(parents=True,exist_ok=True)
-for lib in ("PyYAML","pyinstaller","cryptography","cffi","pycparser"):
+for lib in ("PyYAML","pyinstaller","truststore","cryptography","cffi","pycparser"):
     try:d=md.distribution(lib)
     except md.PackageNotFoundError:continue
     for item in d.files or []:
@@ -27,6 +27,8 @@ cmd=[sys.executable,"-m","PyInstaller","--noconfirm","--clean","--onedir","--win
      "--add-binary",f"vendor/{core}:.","--add-data","licenses:licenses","--add-data","build/notices:licenses/dependencies",
      "--add-data","examples:examples","--add-data","design:design","--add-data","vendor/mihomo-v1.19.33-source.zip:licenses"]
 if not windows:cmd+=["--osx-bundle-identifier","io.routedesk.client"]
+runtime_ca=Path(sysconfig.get_path("stdlib"))/"codex-rejected-cas.pem"
+if runtime_ca.is_file():cmd+=["--add-data",str(runtime_ca)+":."]
 subprocess.run(cmd+["app.py"],check=True)
 release=root/"release";release.mkdir(exist_ok=True)
 if windows:

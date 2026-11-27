@@ -275,7 +275,9 @@ def main():
                 root=tk.Tk();root.withdraw();ui=Desk(root,client);root.update_idletasks();ui.finish()
                 result.write_text(json.dumps({"core":version,"ui":True,"selector":True,"https_import":bool(url)}),encoding="utf-8")
             except Exception as exc:
-                result.write_text(json.dumps({"error":type(exc).__name__,"detail":str(exc)},ensure_ascii=False),encoding="utf-8")
+                import traceback
+                frames=[f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in traceback.extract_tb(exc.__traceback__)]
+                result.write_text(json.dumps({"error":type(exc).__name__,"detail":str(exc),"frames":frames},ensure_ascii=False),encoding="utf-8")
                 return 1
             finally:client.close()
         return 0

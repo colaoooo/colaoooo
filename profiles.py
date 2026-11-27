@@ -3,6 +3,7 @@ import base64
 import copy
 import json
 import ssl
+import truststore
 from urllib import request, parse
 import yaml
 
@@ -148,6 +149,7 @@ def compose(profile, port, controller, token, tun, device):
     if tun:
         dns.update({"enable":True,"ipv6":True})
         dns.setdefault("enhanced-mode","fake-ip")
+        if dns["enhanced-mode"]=="fake-ip":dns.setdefault("fake-ip-range6","fdfe:dcba:9876::1/64")
         dns.setdefault("nameserver",["https://1.1.1.1/dns-query"])
         dns.setdefault("default-nameserver",["1.1.1.1"])
     return cfg
@@ -163,7 +165,7 @@ def download(url):
     u=parse.urlsplit(url)
     if u.scheme!="https" or not u.hostname or u.username or u.password:
         raise ValueError("请输入有效 HTTPS 订阅地址。")
-    opener=request.build_opener(SecureRedirect(),request.HTTPSHandler(context=ssl.create_default_context()))
+    opener=request.build_opener(SecureRedirect(),request.HTTPSHandler(context=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)))
     try:
         with opener.open(request.Request(url,headers={"User-Agent":"RouteDesk/0.1.0 (Mihomo)"}),timeout=18) as response:
             raw=response.read(LIMIT+1)
