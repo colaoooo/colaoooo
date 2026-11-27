@@ -1,4 +1,5 @@
 import ctypes
+import http.client
 import json
 import os
 from pathlib import Path
@@ -52,6 +53,7 @@ def supervisor(args):
 def available(port=0):
     with socket.socket() as sock:
         if WINDOWS:sock.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        else:sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         sock.bind(("127.0.0.1",port))
         return sock.getsockname()[1]
 
@@ -97,10 +99,14 @@ class Client:
 
     def api(self,path,method="GET",payload=None):
         body=None if payload is None else json.dumps(payload).encode()
-        req=request.Request(f"http://127.0.0.1:{self.controller}"+path,data=body,method=method,
-                            headers={"Authorization":"Bearer "+self.token,"Content-Type":"application/json"})
-        with request.build_opener(request.ProxyHandler({})).open(req,timeout=2) as r:
+        conn=http.client.HTTPConnection("127.0.0.1",self.controller,timeout=2)
+        try:
+            conn.request(method,path,body,{"Authorization":"Bearer "+self.token,"Content-Type":"application/json"})
+            r=conn.getresponse()
+            if r.status>=400:
+                raise error.HTTPError(path,r.status,"内核拒绝请求",r.headers,None)
             raw=r.read(8*1024*1024)
+        finally:conn.close()
         return json.loads(raw) if raw else None
 
     def start(self,port=DEFAULT_PORT,tun=False,system=False):

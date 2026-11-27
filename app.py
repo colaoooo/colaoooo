@@ -268,11 +268,16 @@ def main():
             client=Client(Path(tmp))
             try:
                 from engine import available
+                url=os.environ.get("ROUTEDESK_QA_PROFILE_URL","")
+                if url:client.install(download(url),"验收示例",url)
                 client.start(available());groups=client.groups();version=client.api("/version")["version"]
                 if "本地测试" not in groups:raise RuntimeError("No demo selector")
                 root=tk.Tk();root.withdraw();ui=Desk(root,client);root.update_idletasks();ui.finish()
-                result.write_text(json.dumps({"core":version,"ui":True,"selector":True}),encoding="utf-8")
-            finally:client.stop()
+                result.write_text(json.dumps({"core":version,"ui":True,"selector":True,"https_import":bool(url)}),encoding="utf-8")
+            except Exception as exc:
+                result.write_text(json.dumps({"error":type(exc).__name__,"detail":str(exc)},ensure_ascii=False),encoding="utf-8")
+                return 1
+            finally:client.close()
         return 0
     root=tk.Tk();root.withdraw()
     try:client=Client()

@@ -39,6 +39,18 @@ jobs:
         run: python build-tools/vendor.py
       - name: Unit and real-core integration tests
         run: python -m unittest discover -s tests -v
+      - name: Exercise native TUN and verify route restoration on Windows
+        if: runner.os == 'Windows'
+        env:
+          ROUTEDESK_EPHEMERAL_RUNNER: '1'
+        run: python build-tools/tun_acceptance.py
+      - name: Exercise native TUN and verify route restoration on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          sudo -n env ROUTEDESK_EPHEMERAL_RUNNER=1 "$(command -v python)" build-tools/tun_acceptance.py
+          sudo -n chown -R "$(id -u):$(id -g)" reports
+          security delete-generic-password -s io.routedesk.profile.v1 -a profile-key "$RUNNER_TEMP/rd-test.keychain-db"
       - name: Ensure Windows installer compiler is present
         if: runner.os == 'Windows'
         shell: pwsh
@@ -48,12 +60,14 @@ jobs:
       - name: Build desktop release
         run: python build-tools/package.py
       - name: Install or mount and run packaged GUI with real core
+        env:
+          ROUTEDESK_QA_PROFILE_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/examples/direct.yaml
         run: python build-tools/package_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: RouteDesk-${{ matrix.name }}
           path: |
             release/*
-            reports/packaged-smoke.json
+            reports/*.json
           if-no-files-found: error
           retention-days: 7

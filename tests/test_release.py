@@ -105,7 +105,9 @@ class SystemIntegration(unittest.TestCase):
                 try:self.assertNotEqual(through(),b"routedesk-integration")
                 except (OSError,http.client.HTTPException):pass
                 with self.assertRaises(ValueError):self.c.install(b"rules: []","x")
-                self.c.stop();self.assertFalse(self.c.session.exists());available(port)
+                self.c.stop();self.assertFalse(self.c.session.exists())
+                with socket.socket() as probe:self.assertNotEqual(probe.connect_ex(("127.0.0.1",port)),0)
+                self.c.start(port);self.assertTrue(self.c.running)
             finally:server.shutdown()
     def test_tun_preflight(self):
         name="ctypes.windll.shell32.IsUserAnAdmin" if WINDOWS else "os.geteuid"

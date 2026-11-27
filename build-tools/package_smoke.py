@@ -12,7 +12,9 @@ win=os.name=="nt"
 
 def smoke(exe,report):
     p=subprocess.run([str(exe),"--smoke-test",str(report)],timeout=65)
-    if p.returncode or not report.exists():raise RuntimeError("Packaged app failed startup and proxy smoke test")
+    if p.returncode or not report.exists():
+        details=report.read_text("utf-8") if report.exists() else "no result file"
+        raise RuntimeError("Packaged app failed smoke test: "+details)
     result=json.loads(report.read_bytes());assert result["ui"] and result["selector"] and result["core"]
     print("Installed GUI / controller / selector:",result)
 
