@@ -1,0 +1,6 @@
+proxy-groups:
+  - name: 本地测试
+    type: select
+    proxies: [DIRECT, REJECT]
+rules:
+  - MATCH,本地测试

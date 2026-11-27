@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>渡线 RouteDesk · 首版工程设计</title><style>
+:root{font:16px/1.75 "Microsoft YaHei UI",sans-serif;color:#203632;background:#f3f5ef}body{max-width:900px;margin:36px auto;padding:0 24px 70px}header,section{background:#fff;border:1px solid #d2dcd4;padding:24px 32px;margin:16px 0}header{background:#173e38;color:white}header small{color:#c2ded2}h1,h2,h3{line-height:1.3}h2{color:#19584b}table{border-collapse:collapse;width:100%}td,th{padding:8px;text-align:left;border-bottom:1px solid #d6dfd8;vertical-align:top}code{overflow-wrap:anywhere}a{color:#246553}
+</style><header><small>RouteDesk　/　Windows / macOS 桌面客户端　/　0.1.0</small><h1>渡线 · 首版工程设计</h1><p>从导入一份配置，到验证一条连接走了哪张网卡。</p></header>
+<section><h2>一、需求与验收</h2><p>访谈确认了三个产品决定：面向公众并覆盖 Windows 和 macOS，兼容多种订阅格式并内置节点编辑器，通过指定的 GitHub 仓库和 Releases 公开发布。故障场景包括配置来源冲突、IPv6 绕过虚拟网卡和配置更新后的节点引用失效。</p>
+<table><tr><th>使用场景</th><th>首版行为</th><th>验收依据</th></tr>
+<tr><td>个人用户首次使用</td><td>Windows x64、Apple Silicon 和 Intel macOS 中文客户端，随附固定版本内核，安装后有不含私人节点的直连示例。</td><td>启动桌面程序，用示例启动和停止本地代理。</td></tr>
+<tr><td>已有节点或订阅</td><td>导入独立 YAML、原始 URI 列表或 Base64 文本，支持 HTTPS 订阅及手动更新，展示已选配置。解析失败保留上一版。</td><td>合法输入可加载，错误配置不顶替现有配置。</td></tr>
+<tr><td>调整代理出口</td><td>保留受支持的规则与节点，通过内核选择器切换出口。</td><td>在内核控制 API 中读回新选择。</td></tr>
+<tr><td>希望只代理某个程序</td><td>默认监听本机 HTTP/SOCKS 混合端口。提供显式的 Windows 系统代理选项。</td><td>向该端口发送 HTTP 请求并检查响应。退出可恢复原设置。</td></tr>
+<tr><td>需要全机接管</td><td>TUN 使用独立设备名并配置双栈、严格路由及 TCP/UDP 53 接管。启用前检查权限和常见 TUN 冲突。</td><td>检查实际 IPv4 和 IPv6 路由。受外部条件限制的用例单列。</td></tr>
+<tr><td>定位“开启但未接管”</td><td>诊断页并列显示两个协议族的实际出口和本机内核健康状态。</td><td>使用 Windows 路由查询复核，区分本机代理与 TUN 模式。</td></tr>
+<tr><td>公开发布与回退</td><td>GitHub Releases 按平台提供 Windows 安装程序、便携包与两种 Mac DMG。源代码对应发布标签，并提供下载校验值。</td><td>各平台原生构建。Windows 安装、启动、卸载；macOS 挂载、复制应用、启动。保留历史版本可供回退。</td></tr></table>
+<p>节点编辑器支持新增、修改、移除和常见规则引用更新。订阅手动编辑后保存为独立本地副本。首版面向自有节点和可信配置。管理对象是一个活动配置。多租户、移动端、开机服务、自动更新和任意脚本扩展留待后续需求确认。订阅需返回 Mihomo YAML，自定义数据集和规则提供器见详细设计。</p></section>
+<section><h2>二、概要设计</h2><p>采用共享 Python/Tk 桌面界面、协议解析层和内核适配器，另设 Windows 与 macOS 系统适配层。主界面按连接、配置和诊断组织。配置层保管来源和上一次成功导入的文档，运行层把用户意图编译为一次会话的配置，Mihomo 子进程实际转发流量。程序通过仅回环可访问、带随机令牌的 HTTP API 获取状态与选择节点。</p>
+<p><strong>数据流</strong>　文件或 HTTPS 响应 → YAML 解析和结构检查 → 生成候选配置 → Mihomo 离线校验 → 原子替换 → 启动独立进程 → 查询实时状态。</p>
+<p><strong>权限边界</strong>　本机代理可以普通用户身份运行。Windows 支持按用户设置 WinINET 代理，macOS 提供本机端口和 TUN。TUN 涉及网卡和路由，要求管理员权限。系统代理是可选的用户级设置。现有 Clash Verge 的订阅、端口和服务由原软件管理。</p>
+<p><strong>交付边界</strong>　开发机验证后推送至 colaoooo/colaoooo；Windows 和两种 Mac runner 验收全部通过后，从该提交的构建产物创建 GitHub Release。产品源码包和测试夹具只包含可公开的合成配置。</p></section>
+<section><h2>三、详细设计</h2><h3>配置、存储与所有权</h3>
+<p>Windows 数据位于 <code>%LOCALAPPDATA%\RouteDesk</code>，macOS 使用 <code>~/Library/Application Support/RouteDesk</code>。Windows 使用当前用户 DPAPI，macOS 使用登录钥匙串保存 Fernet 密钥。运行期 YAML 置于用户数据目录，停机清理，异常退出后下次启动回收。日志和界面错误仅给出阶段和必要的诊断信息。</p>
+<p>用户提供内联节点、策略组、规则及 DNS 分流。客户端负责回环监听、端口、控制器、TUN、IPv6 及运行目录。保留支持的 DNS 策略，在界面报告被应用接管的字段。内联规则适用于无外部文件的配置；对不支持的依赖给出导入错误，避免产生部分可用的配置。</p>
+<h3>状态与失败恢复</h3><p>停止 → 校验 → 启动 → 就绪 → 停止。就绪要求子进程存在且鉴权后的 <code>/version</code> 有效。运行时锁定配置导入，防止配置文件和运行状态分叉。单实例锁防止两个界面同时修改用户数据。Windows 使用 Job Object 管理内核；macOS 监护进程通过父进程管道 EOF 感知界面退出并关闭内核。用户级系统代理在修改前记录快照，退出时仅恢复仍属于本应用的值。</p>
+<h3>接口及时序</h3><table><tr><th>入口</th><th>输入和结果</th></tr>
+<tr><td>导入或更新</td><td>UTF-8 文件、订阅文本、节点编辑器或 HTTPS URL → 限制响应大小、校验、返回接管字段 → 原子写入。跳转仍需 HTTPS。</td></tr>
+<tr><td>连接</td><td>模式和监听端口 → 端口占用、权限、路由检查 → 生成会话令牌并启动内核 → 获取健康状态。</td></tr>
+<tr><td>策略组</td><td><code>GET /proxies</code> 枚举 Selector；<code>PUT /proxies/{group}</code> 选择；读回结果确认。</td></tr>
+<tr><td>路由诊断</td><td>Windows 使用 <code>Find-NetRoute</code>、macOS 使用 <code>route -n get</code> 查询公共 IPv4/IPv6 测试目的地址并返回选中接口。此查询本身不发送测试数据。</td></tr>
+<tr><td>停止与恢复</td><td>恢复仍由本应用持有的系统代理、停止子进程并清理会话。保留加密后的活动配置。</td></tr></table>
+<h3>跨平台实现与发布</h3><p>profiles.py 解析 SS、VMess、VLESS、Trojan、Hysteria2、逐行文本、Base64 和独立 YAML。编辑器可修改每个节点的 YAML，保留支持的协议字段；改名时更新选择组和常用规则目标并作内核校验。engine.py 负责状态和回环控制器；windows_support.py、mac_support.py 分别实现凭证和路由适配。配置写入采用同目录临时文件与原子替换。</p><p>构建矩阵覆盖 Windows x64、Mac Intel 和 Apple Silicon。安装程序由 Inno Setup 生成，macOS 用 PyInstaller 生成 .app 再打包为 DMG。受众为公开预览用户，发行包不携带私人订阅。首版无发布者签名和 Apple 公证。自动验收覆盖本机代理、配置和路由检查；管理员 TUN 的公网双栈转发需要额外环境。</p><h3>测试策略</h3><p>以合成节点和临时目录测试导入、冲突、回滚与私密数据保护。使用真实内核和本地 HTTP 服务验证代理链路，不把页面能打开当作节点切换成功的依据。桌面验收从已安装入口进入，分别记录普通权限测试与需要独立管理员环境的 TUN 用例。</p>
+<p>接口依据见 <a href="https://wiki.metacubex.one/api/">Mihomo 控制 API</a> 和 <a href="https://wiki.metacubex.one/config/inbound/tun/">TUN 配置文档</a>。</p></section></html>

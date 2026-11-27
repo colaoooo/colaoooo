@@ -1,0 +1,59 @@
+name: RouteDesk build and acceptance
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, name: windows-x64 }
+          - { runner: macos-15, name: macos-arm64 }
+          - { runner: macos-15-intel, name: macos-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Prepare a temporary login keychain for the test account
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          keychain="$RUNNER_TEMP/rd-test.keychain-db"
+          password="$(openssl rand -hex 18)"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security default-keychain -d user -s "$keychain"
+          security list-keychains -d user -s "$keychain"
+      - name: Verify pinned upstream core
+        run: python build-tools/vendor.py
+      - name: Unit and real-core integration tests
+        run: python -m unittest discover -s tests -v
+      - name: Ensure Windows installer compiler is present
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+      - name: Build desktop release
+        run: python build-tools/package.py
+      - name: Install or mount and run packaged GUI with real core
+        run: python build-tools/package_smoke.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RouteDesk-${{ matrix.name }}
+          path: |
+            release/*
+            reports/packaged-smoke.json
+          if-no-files-found: error
+          retention-days: 7
